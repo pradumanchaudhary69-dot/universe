@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Cosmic Universe 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #030108;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hint {
+    position: fixed;
+    bottom: 24px;
+    width: 100%;
+    text-align: center;
+    color: rgba(180, 180, 210, 0.7);
+    font-size: 13px;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">Tap or click anywhere to detonate the universe</div>
+
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+window.addEventListener("resize", () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+const FONT = {
+  F: ["11111","10000","10000","11110","10000","10000","10000"],
+  U: ["10001","10001","10001","10001","10001","10001","01110"],
+  C: ["01110","10001","10000","10000","10000","10001","01110"],
+  K: ["10001","10010","10100","11000","10100","10010","10001"],
+  Y: ["10001","10001","01010","00100","00100","00100","00100"],
+  O: ["01110","10001","10001","10001","10001","10001","01110"],
+  " ": ["000","000","000","000","000","000","000"]
+};
+
+function getTextTargets(phrase) {
+  const pts = [];
+  let cx = 0;
+  const sp = Math.min(14, Math.max(7, Math.floor(W / 55)));
+  for (const ch of phrase) {
+    const grid = FONT[ch] || FONT[" "];
+    for (let r = 0; r < grid.length; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        if (grid[r][c] === "1") {
+          for (const zOff of [-8, 8]) {
+            pts.push({ x: cx + c * sp, y: (r - 3) * sp, z: zOff });
+          }
+        }
+      }
+    }
+    cx += (grid[0].length + 2) * sp;
+  }
+  const mid = (cx - 2 * sp) / 2;
+  return pts.map(p => ({ x: p.x - mid, y: p.y, z: p.z }));
+}
+
+let textTargets = getTextTargets("FUCK YOU");
+const starColors = ["#a8d8ff", "#d4b3ff", "#ffffff", "#70dbff", "#ff99cc", "#ffd280"];
+const burstColors = ["#ff1a53", "#ff4d4d", "#ff9933", "#ffffff", "#ff3399"];
+
+const COUNT = 550;
+const particles = [];
+
+for (let i = 0; i < COUNT; i++) {
+  let ux, uy, uz;
+  if (i < 430) {
+    const arm = i % 4;
+    const dist = Math.pow(Math.random(), 0.65) * 320;
+    const angle = dist * 0.022 + (arm * Math.PI * 2) / 4;
+    ux = Math.cos(angle) * dist + (Math.random() - 0.5) * 50;
+    uy = (Math.random() - 0.5) * 60 * (1 - dist / 420);
+    uz = Math.sin(angle) * dist + (Math.random() - 0.5) * 50;
+  } else {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(Math.random() * 2 - 1);
+    const r = 260 + Math.random() * 180;
+    ux = r * Math.sin(phi) * Math.cos(theta);
+    uy = r * Math.cos(phi);
+    uz = r * Math.sin(phi) * Math.sin(theta);
+  }
+
+  const t = textTargets[i % textTargets.length];
+  particles.push({
+    x: ux, y: uy, z: uz,
+    vx: 0, vy: 0, vz: 0,
+    u: { x: ux, y: uy, z: uz },
+    t: { x: t.x + (Math.random() - 0.5) * 5, y: t.y + (Math.random() - 0.5) * 5, z: t.z + (Math.random() - 0.5) * 6 },
+    c1: starColors[i % starColors.length],
+    c2: burstColors[i % burstColors.length],
+    size: 2 + (i % 3)
+  });
+}
+
+let state = "universe";
+let timer = 0;
+let rotY = 0;
+let rotX = 0.35;
+
+function detonate() {
+  if (state === "universe") {
+    state = "burst";
+    timer = 0;
+    document.getElementById("hint").textContent = "Tap again to reform the universe";
+    for (const p of particles) {
+      const speed = 18 + Math.random() * 40;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(Math.random() * 2 - 1);
+      p.vx = speed * Math.sin(phi) * Math.cos(theta);
+      p.vy = speed * Math.cos(phi);
+      p.vz = speed * Math.sin(phi) * Math.sin(theta);
+    }
+  } else if (state === "text") {
+    state = "universe";
+    rotX = 0.35;
+    document.getElementById("hint").textContent = "Tap or click anywhere to detonate the universe";
+  }
+}
+
+window.addEventListener("pointerdown", detonate);
+
+function animate() {
+  requestAnimationFrame(animate);
+  ctx.fillStyle = "rgba(3, 1, 8, 0.35)";
+  ctx.fillRect(0, 0, W, H);
+
+  if (state === "universe") {
+    rotY += 0.012;
+  } else if (state === "burst") {
+    timer++;
+    rotY += 0.02;
+    if (timer > 28) {
+      state = "text";
+      rotX = 0.05;
+      rotY = 0;
+    }
+  } else if (state === "text") {
+    timer++;
+    rotY = Math.sin(timer * 0.04) * 0.35;
+  }
+
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+  const fov = 550;
+
+  for (const p of particles) {
+    if (state === "burst") {
+      p.vx *= 0.94; p.vy *= 0.94; p.vz *= 0.94;
+      p.x += p.vx; p.y += p.vy; p.z += p.vz;
+    } else {
+      const target = state === "universe" ? p.u : p.t;
+      const pull = state === "universe" ? 0.04 : 0.08;
+      p.vx = p.vx * 0.84 + (target.x - p.x) * pull;
+      p.vy = p.vy * 0.84 + (target.y - p.y) * pull;
+      p.vz = p.vz * 0.84 + (target.z - p.z) * pull;
+      p.x += p.vx; p.y += p.vy; p.z += p.vz;
+    }
+
+    const x1 = p.x * cosY - p.z * sinY;
+    const z1 = p.z * cosY + p.x * sinY;
+    const y2 = p.y * cosX - z1 * sinX;
+    const z2 = z1 * cosX + p.y * sinX;
+
+    const scale = fov / (fov + z2 + 520);
+    if (scale > 0) {
+      const sx = W / 2 + x1 * scale;
+      const sy = H / 2 + y2 * scale;
+      const r = Math.max(1.5, (state === "universe" ? p.size : p.size + 1) * scale);
+      ctx.fillStyle = state === "universe" ? p.c1 : p.c2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+animate();
+</script>
+</body>
+</html>
